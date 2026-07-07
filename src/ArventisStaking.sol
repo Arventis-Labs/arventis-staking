@@ -11,7 +11,6 @@ import "@openzeppelin/contracts/utils/Pausable.sol";
  * @dev Secure by Practice - Fully auditable and gas-optimized.
  */
 contract ArventisStaking is ReentrancyGuard, Pausable {
-    
     // --- Custom Errors ---
     error AmountMustBeGreaterThanZero();
     error InvalidLockDuration();
@@ -24,7 +23,7 @@ contract ArventisStaking is ReentrancyGuard, Pausable {
     IERC20 public immutable stakingToken;
     IERC20 public immutable rewardToken;
     address public owner;
-    uint256 public rewardRatePerSecond; 
+    uint256 public rewardRatePerSecond;
 
     struct StakeInfo {
         uint256 amount;
@@ -38,7 +37,9 @@ contract ArventisStaking is ReentrancyGuard, Pausable {
     mapping(address => uint256) public accumulatedRewards;
 
     // --- Events ---
-    event Staked(address indexed user, uint256 indexed stakeIndex, uint256 amount, uint256 lockDuration, uint256 multiplier);
+    event Staked(
+        address indexed user, uint256 indexed stakeIndex, uint256 amount, uint256 lockDuration, uint256 multiplier
+    );
     event Withdrawn(address indexed user, uint256 indexed stakeIndex, uint256 amount);
     event RewardsClaimed(address indexed user, uint256 amount);
     event RewardRateUpdated(uint256 oldRate, uint256 newRate);
@@ -53,7 +54,7 @@ contract ArventisStaking is ReentrancyGuard, Pausable {
         stakingToken = IERC20(_stakingToken);
         rewardToken = IERC20(_rewardToken);
         owner = msg.sender;
-        rewardRatePerSecond = 3170979198; 
+        rewardRatePerSecond = 3170979198;
     }
 
     // --- Administrative Controls ---
@@ -81,9 +82,9 @@ contract ArventisStaking is ReentrancyGuard, Pausable {
 
     function stake(uint256 _amount, uint256 _lockDuration) external nonReentrant whenNotPaused {
         if (_amount == 0) revert AmountMustBeGreaterThanZero();
-        
+
         uint256 multiplier = 100;
-        
+
         if (_lockDuration == 30 days) {
             multiplier = 120;
         } else if (_lockDuration == 90 days) {
@@ -96,13 +97,15 @@ contract ArventisStaking is ReentrancyGuard, Pausable {
             revert TransferFailed();
         }
 
-        userStakes[msg.sender].push(StakeInfo({
-            amount: _amount,
-            timestamp: block.timestamp,
-            lockDuration: _lockDuration,
-            multiplier: multiplier,
-            isActive: true
-        }));
+        userStakes[msg.sender].push(
+            StakeInfo({
+                amount: _amount,
+                timestamp: block.timestamp,
+                lockDuration: _lockDuration,
+                multiplier: multiplier,
+                isActive: true
+            })
+        );
 
         emit Staked(msg.sender, userStakes[msg.sender].length - 1, _amount, _lockDuration, multiplier);
     }
@@ -110,20 +113,20 @@ contract ArventisStaking is ReentrancyGuard, Pausable {
     function calculateReward(address _user, uint256 _index) public view returns (uint256) {
         if (_index >= userStakes[_user].length) revert StakeNotFound();
         StakeInfo memory currentStake = userStakes[_user][_index];
-        
+
         if (!currentStake.isActive) return 0;
 
         uint256 duration = block.timestamp - currentStake.timestamp;
         uint256 baseReward = (currentStake.amount * duration * rewardRatePerSecond) / 1e18;
-        
+
         return (baseReward * currentStake.multiplier) / 100;
     }
-    
+
     function withdraw(uint256 _index) external nonReentrant whenNotPaused {
         if (_index >= userStakes[msg.sender].length) revert StakeNotFound();
-        
+
         StakeInfo storage currentStake = userStakes[msg.sender][_index];
-        
+
         if (!currentStake.isActive) revert StakeNotFound();
         if (block.timestamp < currentStake.timestamp + currentStake.lockDuration) revert StakeStillLocked();
 

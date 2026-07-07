@@ -8,7 +8,7 @@ import "@openzeppelin/contracts/token/ERC20/ERC20.sol";
 // Minimal Mock ERC20 Token for Testing
 contract MockERC20 is ERC20 {
     constructor(string memory name, string memory symbol) ERC20(name, symbol) {}
-    
+
     function mint(address to, uint256 amount) external {
         _mint(to, amount);
     }
@@ -21,7 +21,7 @@ contract ArventisStakingTest is Test {
 
     address public owner = address(0x1);
     address public user = address(0x2);
-    
+
     uint256 public constant INITIAL_USER_BALANCE = 1000 ether;
     uint256 public constant REWARD_POOL_FUND = 5000 ether;
 
@@ -35,7 +35,7 @@ contract ArventisStakingTest is Test {
 
         // Setup initial token distributions
         stakingToken.mint(user, INITIAL_USER_BALANCE);
-        
+
         // Fund the contract with reward tokens to clear liquidity for testing
         rewardToken.mint(address(stakingContract), REWARD_POOL_FUND);
     }
@@ -43,13 +43,13 @@ contract ArventisStakingTest is Test {
     function test_SuccessfulStake() public {
         vm.startPrank(user);
         stakingToken.approve(address(stakingContract), 100 ether);
-        
+
         // Stake with a 30-day lock period
         stakingContract.stake(100 ether, 30 days);
         vm.stopPrank();
 
-        (uint256 amount, , uint256 lockDuration, uint256 multiplier, bool isActive) = stakingContract.userStakes(user, 0);
-        
+        (uint256 amount,, uint256 lockDuration, uint256 multiplier, bool isActive) = stakingContract.userStakes(user, 0);
+
         assertEq(amount, 100 ether);
         assertEq(lockDuration, 30 days);
         assertEq(multiplier, 120); // 1.2x multiplier checked
@@ -77,7 +77,7 @@ contract ArventisStakingTest is Test {
         // Withdraw principal
         vm.startPrank(user);
         stakingContract.withdraw(0);
-        
+
         // Assert principal returned, but rewards are inside internal mapping
         assertEq(stakingToken.balanceOf(user), INITIAL_USER_BALANCE);
         uint256 accruedReward = stakingContract.accumulatedRewards(user);
@@ -107,7 +107,7 @@ contract ArventisStakingTest is Test {
 
         vm.startPrank(user);
         stakingToken.approve(address(stakingContract), 100 ether);
-        
+
         // Staking should fail when protocol is paused
         vm.expectRevert(Pausable.EnforcedPause.selector);
         stakingContract.stake(100 ether, 0);
