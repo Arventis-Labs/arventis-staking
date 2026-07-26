@@ -15,6 +15,16 @@ import "@openzeppelin/contracts/access/Ownable.sol";
 contract ArventisStaking is ReentrancyGuard, Pausable, Ownable {
     using SafeERC20 for IERC20;
 
+    /// @notice Represents a user's stake details packed into a single 32-byte storage slot.
+    struct StakeInfo {
+        uint128 amount; // 16 bytes | Staked amount (up to ~3.4e38 wei)
+        uint32 timestamp; // 4 bytes  | Stake creation timestamp (valid until year 2106)
+        uint32 lastClaimTimestamp; // 4 bytes  | Last reward claim timestamp
+        uint32 lockDuration; // 4 bytes  | Lockup duration in seconds
+        uint16 multiplier; // 2 bytes  | Reward multiplier (e.g., 100 = 1.0x, 150 = 1.5x)
+        bool isActive; // 1 byte   | Active stake status flag
+    } // Total = 31 bytes (Fits tightly in 1 slot)
+
     // --- Custom Errors ---
     error AmountMustBeGreaterThanZero();
     error InvalidLockDuration();
@@ -26,25 +36,11 @@ contract ArventisStaking is ReentrancyGuard, Pausable, Ownable {
     IERC20 public immutable rewardToken;
     uint256 public rewardRatePerSecond;
 
-    // Optimized Struct: All fields packed tightly into EXACTLY 1 Storage Slot (32 Bytes total)
-    struct StakeInfo {
-        uint128 amount;             // 16 bytes (up to ~3.4e38 wei)
-        uint64 timestamp;           // 8 bytes (valid for billions of years)
-        uint64 lastClaimTimestamp;  // 8 bytes (tracks reward payouts per stake)
-        uint32 lockDuration;        // 4 bytes (max duration ~136 years)
-        uint16 multiplier;          // 2 bytes (e.g., 100 = 1.0x, 150 = 1.5x)
-        bool isActive;              // 1 byte
-    }
-
     mapping(address => StakeInfo[]) public userStakes;
 
     // --- Events ---
     event Staked(
-        address indexed user,
-        uint256 indexed stakeIndex,
-        uint256 amount,
-        uint256 lockDuration,
-        uint256 multiplier
+        address indexed user, uint256 indexed stakeIndex, uint256 amount, uint256 lockDuration, uint256 multiplier
     );
     event Withdrawn(address indexed user, uint256 indexed stakeIndex, uint256 amount);
     event RewardsClaimed(address indexed user, uint256 amount);
@@ -91,8 +87,8 @@ contract ArventisStaking is ReentrancyGuard, Pausable, Ownable {
         userStakes[msg.sender].push(
             StakeInfo({
                 amount: uint128(_amount),
-                timestamp: uint64(block.timestamp),
-                lastClaimTimestamp: uint64(block.timestamp),
+                timestamp: uint32(block.timestamp),
+                lastClaimTimestamp: uint32(block.timestamp),
                 lockDuration: uint32(_lockDuration),
                 multiplier: multiplier,
                 isActive: true
@@ -107,7 +103,6 @@ contract ArventisStaking is ReentrancyGuard, Pausable, Ownable {
         StakeInfo memory currentStake = userStakes[_user][_index];
 
         if (!currentStake.isActive) return 0;
-
         uint256 duration = block.timestamp - currentStake.lastClaimTimestamp;
         uint256 baseReward = (uint256(currentStake.amount) * duration * rewardRatePerSecond) / 1e18;
         return (baseReward * currentStake.multiplier) / 100;
@@ -122,13 +117,12 @@ contract ArventisStaking is ReentrancyGuard, Pausable, Ownable {
                 uint256 reward = calculateReward(msg.sender, i);
                 if (reward > 0) {
                     totalReward += reward;
-                    userStakes[msg.sender][i].lastClaimTimestamp = uint64(block.timestamp);
+                    userStakes[msg.sender][i].lastClaimTimestamp = uint32(block.timestamp);
                 }
             }
         }
 
         if (totalReward == 0) revert AmountMustBeGreaterThanZero();
-
         rewardToken.safeTransfer(msg.sender, totalReward);
 
         emit RewardsClaimed(msg.sender, totalReward);
@@ -136,7 +130,6 @@ contract ArventisStaking is ReentrancyGuard, Pausable, Ownable {
 
     function withdraw(uint256 _index) external nonReentrant whenNotPaused {
         if (_index >= userStakes[msg.sender].length) revert StakeNotFound();
-
         StakeInfo storage currentStake = userStakes[msg.sender][_index];
 
         if (!currentStake.isActive) revert StakeNotFound();

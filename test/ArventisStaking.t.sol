@@ -118,6 +118,7 @@ contract ArventisStakingTest is Test {
         assertEq(stakingToken.balanceOf(user), INITIAL_USER_BALANCE);
         assertEq(rewardToken.balanceOf(user), pendingReward);
     }
+
     function test_RevertOnEarlyWithdrawal() public {
         vm.startPrank(user);
         stakingToken.approve(address(stakingContract), 100 ether);
